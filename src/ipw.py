@@ -4,16 +4,14 @@ Implements the two classical normalizations of the inverse-probability-weighted
 estimator, plus weight truncation for stability:
 
 * **Horvitz-Thompson (HT)** - both arms are normalized by the full sample
-  size ``n``. This is the estimator whose standard error reflects the
-  implied effective sample size of the weights.
+  size ``n``.
 * **Hajek (self-normalized)** - each arm is normalized by its own sum of
-  weights. Under a misspecified propensity model this collapses to the
-  *weighted regression* estimator, which makes it easy to diagnose a
-  misspecification: both drift to the same biased value.
+  weights. This equals the coefficient of treatment in a weighted
+  regression on an intercept and binary treatment, for any positive weights.
 
 Both estimators are consistent when the propensity model is correct. They
-differ in finite samples, in their standard errors, and — most instructively
-— in how they fail when the propensity model is wrong.
+can differ in finite samples and under propensity model misspecification.
+Their agreement is not a test of correct model specification.
 """
 
 from __future__ import annotations
@@ -22,6 +20,11 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+
+from ._validation import (
+    binary_treatment, check_estimator, check_quantiles,
+    propensity_vector, vector, weight_vector,
+)
 
 
 @dataclass
@@ -37,11 +40,13 @@ class IPWResult:
     weight_stats: dict
     truncation_applied: bool
     truncation_quantiles: tuple[float, float] | None = None
+    estimator: str = "hajek"
+    se_method: str = "fixed_propensity"
 
     @property
     def ate(self) -> float:
         """Point estimate for the estimator this result was built with."""
-        return self.ate_hajek if not np.isnan(self.ate_hajek) else self.ate_ht
+        return self.ate_ht if self.estimator == "ht" else self.ate_hajek
 
 
 def compute_ipw_weights(
@@ -75,15 +80,18 @@ def compute_ipw_weights(
     np.ndarray
         Weight per unit.
     """
-    e = np.clip(np.asarray(propensity, dtype=float), eps, 1.0 - eps)
-    a = np.asarray(treatment, dtype=int).ravel()
+    check_estimator(estimator)
+    if not np.isfinite(eps) or not 0 < eps < 0.5:
+        raise ValueError("eps must be between 0 and 0.5")
+    a = binary_treatment(treatment)
+    e = np.clip(propensity_vector(propensity, len(a)), eps, 1.0 - eps)
 
     # Raw Horvitz-Thompson weights
     w = np.where(a == 1, 1.0 / e, 1.0 / (1.0 - e))
 
     # Optional truncation (winsorization) at the given quantiles
     if truncate is not None:
-        q_low, q_high = truncate
+        q_low, q_high = check_quantiles(truncate)
         lo = np.quantile(w, q_low)
         hi = np.quantile(w, q_high)
         w = np.clip(w, lo, hi)
@@ -130,21 +138,31 @@ def ipw_se(
     w: np.ndarray,
     estimator: str = "hajek",
 ) -> float:
-    """Approximate standard error of the IPW ATE (sandwich/influence function).
+    """Influence-function SE with propensity scores treated as fixed.
 
-    The propensity scores are treated as known, so this standard error does
-    **not** propagate the uncertainty of the propensity model itself. It is
-    therefore a lower bound on the true sampling uncertainty; bootstrap the
-    whole pipeline (including PS refitting) when you need that.
-
-    The estimating function is
-        psi_i = w_i * [ t_i (y_i - mu1) - (1 - t_i)(y_i - mu0) ]
-    and Var(ate_hat) ~ sum_i (psi_i - psi_bar)^2 / n^2.
+    HT uses the signed weighted outcome. Hajek uses arm-centered residuals
+    divided by the average arm weight. The result does not include fitting
+    the propensity model or estimating truncation thresholds, and is neither
+    a general lower nor upper bound for that full procedure's uncertainty.
+    For smooth IPW procedures, use a joint estimating-equation sandwich or
+    a bootstrap that refits the complete procedure for full inference.
     """
+    check_estimator(estimator)
+    y = vector(y, "outcome")
+    a = binary_treatment(a, len(y))
+    w = weight_vector(w, len(y))
+    if any(w[a == arm].sum() <= 0 for arm in (0, 1)):
+        raise ValueError("each arm must have positive total weight")
     n = len(y)
-    mu1, mu0, _ = _arm_moments(y, a, w, estimator)
-    psi = w * ((a == 1).astype(float) * (y - mu1) - (a == 0).astype(float) * (y - mu0))
-    return float(np.sqrt(np.sum((psi - psi.mean()) ** 2)) / n)
+    mu1, mu0, ate = _arm_moments(y, a, w, estimator)
+    if estimator == "ht":
+        psi = np.where(a == 1, w * y, -w * y) - ate
+    else:
+        psi = (
+            (a == 1) * w * (y - mu1) / (w[a == 1].sum() / n)
+            - (a == 0) * w * (y - mu0) / (w[a == 0].sum() / n)
+        )
+    return float(np.std(psi, ddof=0) / np.sqrt(n))
 
 
 def ate_ipw(
@@ -172,16 +190,19 @@ def ate_ipw(
     float
         Estimated ATE.
     """
-    y = np.asarray(outcome, dtype=float)
-    a = np.asarray(treatment, dtype=int).ravel()
-    w = np.asarray(weights, dtype=float)
+    check_estimator(estimator)
+    y = vector(outcome, "outcome")
+    a = binary_treatment(treatment, len(y))
+    w = weight_vector(weights, len(y))
+    if any(w[a == arm].sum() <= 0 for arm in (0, 1)):
+        raise ValueError("each arm must have positive total weight")
     _, _, ate = _arm_moments(y, a, w, estimator)
     return float(ate)
 
 
 def effective_sample_size(weights: np.ndarray) -> float:
     """Kish effective sample size: (sum w)^2 / sum(w^2)."""
-    w = np.asarray(weights, dtype=float)
+    w = weight_vector(weights, allow_empty=True)
     denom = float(np.sum(w**2))
     if denom == 0:
         return 0.0
@@ -220,8 +241,9 @@ def ipw_estimate(
     -------
     IPWResult
     """
-    y = df[outcome_column].values
-    a = df[treatment_column].values
+    check_estimator(estimator)
+    y = vector(df[outcome_column], "outcome")
+    a = binary_treatment(df[treatment_column], len(y))
 
     raw_weights = compute_ipw_weights(propensity, a, estimator="ht", truncate=truncate)
     normalized_weights = compute_ipw_weights(
@@ -239,6 +261,8 @@ def ipw_estimate(
         "sum_treated": float(np.sum(raw_weights[a == 1])),
         "sum_control": float(np.sum(raw_weights[a == 0])),
         "n_effective": effective_sample_size(raw_weights),
+        "n_effective_treated": effective_sample_size(raw_weights[a == 1]),
+        "n_effective_control": effective_sample_size(raw_weights[a == 0]),
         "mu1_ht": mu1_ht,
         "mu0_ht": mu0_ht,
         "mu1_hajek": mu1_hj,
@@ -255,6 +279,7 @@ def ipw_estimate(
         weight_stats=weight_stats,
         truncation_applied=truncate is not None,
         truncation_quantiles=truncate,
+        estimator=estimator,
     )
 
 
@@ -284,7 +309,8 @@ def truncate_weights(
     q_high: float = 0.99,
 ) -> np.ndarray:
     """Truncate (winsorize) weights at the q_low and q_high quantiles."""
-    w = np.asarray(weights, dtype=float)
+    q_low, q_high = check_quantiles((q_low, q_high))
+    w = weight_vector(weights)
     lo = np.quantile(w, q_low)
     hi = np.quantile(w, q_high)
     return np.clip(w, lo, hi)

@@ -50,3 +50,49 @@ def test_compute_att():
         "outcome": [10.0, 12.0, 4.0, 6.0],
     })
     assert compute_att(df) == 6.0
+
+
+def test_exact_pairs_and_pair_metadata():
+    df = pd.DataFrame({
+        "treatment": [1, 1, 0, 0], "propensity": [.2, .8, .21, .79],
+        "outcome": [10., 12., 3., 5.],
+    }, index=["t1", "t2", "c1", "c2"])
+    result = nearest_neighbor_match(df, caliper=.02)
+    assert result.pairs == [("t1", "c1"), ("t2", "c2")]
+    assert result.att == 7.
+    for pair_id, (t, c) in enumerate(result.pairs):
+        pair = result.matched_df[result.matched_df._pair_id == pair_id]
+        assert list(pair.treatment) == [1, 0]
+        assert list(pair.outcome) == [df.loc[t, "outcome"], df.loc[c, "outcome"]]
+
+
+def test_controls_are_not_reused_after_exhaustion():
+    df = pd.DataFrame({"treatment": [1, 1, 1, 0],
+                       "propensity": [.3, .4, .5, .35], "outcome": [10, 11, 12, 4]})
+    result = nearest_neighbor_match(df)
+    assert result.pairs == [(0, 3)]
+    assert result.n_unmatched_treated == 2
+    assert np.isnan(result.att_se)
+    reused = nearest_neighbor_match(df, replace=True)
+    assert reused.pairs == [(0, 3), (1, 3), (2, 3)]
+    assert reused.att == 7.
+    assert np.isnan(reused.att_se)  # Shared control: independent-pair SE is inappropriate.
+
+
+def test_empty_or_absent_arms_return_no_matches():
+    df = pd.DataFrame({"treatment": [1, 1, 0], "propensity": [.4, .5, .6], "outcome": [1, 2, 0]})
+    for subset in [df.iloc[:0], df.iloc[:2], df.iloc[2:]]:
+        result = nearest_neighbor_match(subset)
+        assert result.n_matched == 0
+        assert result.n_unmatched_treated == int((subset.treatment == 1).sum())
+        assert result.matched_df.empty
+        assert "_pair_id" in result.matched_df
+        assert np.isnan(result.att)
+
+
+def test_greedy_order_ties_and_caliper_boundary():
+    df = pd.DataFrame({"treatment": [1, 1, 0, 0],
+                       "propensity": [.5, .25, .25, .75], "outcome": [10, 11, 4, 5]})
+    result = nearest_neighbor_match(df, caliper=.25)
+    assert result.pairs == [(0, 2)]  # First control wins tie; remaining gap exceeds caliper.
+    assert result.n_unmatched_treated == 1

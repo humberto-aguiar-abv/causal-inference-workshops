@@ -12,6 +12,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from ._validation import binary_treatment, propensity_vector, vector
+
 
 @dataclass
 class StratumResult:
@@ -45,6 +47,11 @@ def stratify_and_estimate(
 ) -> StratificationResult:
     """Stratify units into propensity-score quantiles and estimate pooled ATE.
 
+    Missing an arm in any stratum makes the full-sample estimate unavailable.
+    Singleton arms allow a point estimate but not a variance estimate.
+    Standard errors treat stratum assignments as fixed; finite bins may retain
+    confounding even with a correctly specified propensity model.
+
     Parameters
     ----------
     df : pd.DataFrame
@@ -64,18 +71,20 @@ def stratify_and_estimate(
     -------
     StratificationResult
     """
+    if isinstance(n_strata, bool) or not isinstance(n_strata, (int, np.integer)) or n_strata < 1:
+        raise ValueError("n_strata must be a positive integer")
+    binary_treatment(df[treatment_column], require_both=False)
+    vector(df[outcome_column], "outcome", len(df))
+    scores = propensity_vector(propensity, len(df))
     df_out = df.copy()
-    df_out[ps_column] = np.asarray(propensity, dtype=float)
+    df_out[ps_column] = scores
 
-    # Assign strata by propensity score quintiles
-    try:
+    # A constant score defines one stratum; qcut otherwise returns all NaNs.
+    if np.unique(scores).size == 1:
+        df_out["_stratum"] = 0
+    else:
         df_out["_stratum"] = pd.qcut(
-            df_out[ps_column], q=n_strata, labels=False, duplicates="drop"
-        )
-    except ValueError:
-        # Fallback: equal-width bins if qcut fails (e.g. too few unique values)
-        df_out["_stratum"] = pd.cut(
-            df_out[ps_column], bins=n_strata, labels=False, include_lowest=True
+            scores, q=n_strata, labels=False, duplicates="drop"
         )
 
     strata_results: list[StratumResult] = []
@@ -96,8 +105,8 @@ def stratify_and_estimate(
             y_t = treated[outcome_column].values
             y_c = control[outcome_column].values
             ate = float(y_t.mean() - y_c.mean())
-            var_t = y_t.var(ddof=1) if n_t > 1 else 0.0
-            var_c = y_c.var(ddof=1) if n_c > 1 else 0.0
+            var_t = y_t.var(ddof=1) if n_t > 1 else np.nan
+            var_c = y_c.var(ddof=1) if n_c > 1 else np.nan
             se = float(np.sqrt(var_t / n_t + var_c / n_c))
 
         strata_results.append(
@@ -111,12 +120,11 @@ def stratify_and_estimate(
             )
         )
 
-    # Pool across strata weighted by stratum share (ignoring empty strata)
-    valid = [r for r in strata_results if not np.isnan(r.ate)]
-    if valid:
-        pooled_ate = float(sum(r.ate * r.weight for r in valid))
-        # Variance of a weighted average of independent stratum estimates
-        pooled_var = sum((r.weight**2) * (r.se**2) for r in valid)
+    # Every nonempty stratum contributes to the full-sample target. Missing
+    # an arm makes that target unavailable; silently skipping it imputes zero.
+    if strata_results and all(np.isfinite(r.ate) for r in strata_results):
+        pooled_ate = float(sum(r.ate * r.weight for r in strata_results))
+        pooled_var = sum((r.weight ** 2) * (r.se ** 2) for r in strata_results)
         pooled_se = float(np.sqrt(pooled_var))
     else:
         pooled_ate = np.nan

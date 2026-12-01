@@ -1,7 +1,7 @@
 """Propensity Score Matching (PSM): 1:1 nearest-neighbor matching.
 
 Implements caliper matching on the propensity score scale and estimates the
-Average Treatment Effect on the Treated (ATT).
+effect among matched treated units (the full ATT only with adequate coverage).
 """
 
 from __future__ import annotations
@@ -11,28 +11,19 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from ._validation import binary_treatment, propensity_vector, vector
+
 
 @dataclass
 class PSMResult:
     """Container for PSM output."""
 
     matched_df: pd.DataFrame
-    pairs: list[tuple[int, int]]
+    pairs: list[tuple[object, object]]
     n_matched: int
     n_unmatched_treated: int
     att: float
-    att_se: float | None = None
-
-
-def _pooled_sd(treated_vals: np.ndarray, control_vals: np.ndarray) -> float:
-    n_t = len(treated_vals)
-    n_c = len(control_vals)
-    if n_t < 2 or n_c < 2:
-        return float(np.std(np.concatenate([treated_vals, control_vals])) or 1.0)
-    var_t = np.var(treated_vals, ddof=1)
-    var_c = np.var(control_vals, ddof=1)
-    pooled = ((n_t - 1) * var_t + (n_c - 1) * var_c) / (n_t + n_c - 2)
-    return float(np.sqrt(max(pooled, 1e-12)))
+    att_se: float = np.nan
 
 
 def nearest_neighbor_match(
@@ -47,7 +38,12 @@ def nearest_neighbor_match(
 
     Matches each treated unit to the closest control unit by absolute
     propensity-score distance. Optionally enforces a caliper (max allowed
-    distance) and allows or disallows reuse of control units.
+    distance) and allows or disallows reuse of control units. Matching is
+    greedy in treated dataframe order; ties use control dataframe order.
+    The target is the effect among matched treated units. With heterogeneous
+    effects this need not equal the full ATT. att_se is a descriptive paired
+    SE for disjoint pairs, not a full correction for matching or PS fitting.
+    It is unavailable (NaN) with replacement or fewer than two pairs.
 
     Parameters
     ----------
@@ -69,17 +65,26 @@ def nearest_neighbor_match(
     -------
     PSMResult
     """
+    if not df.index.is_unique:
+        raise ValueError("matching requires a unique dataframe index")
+    if caliper is not None and (not np.isfinite(caliper) or caliper < 0):
+        raise ValueError("caliper must be finite and nonnegative")
+    binary_treatment(df[treatment_column], require_both=False, allow_empty=True)
+    propensity_vector(df[ps_column], len(df), allow_empty=True)
+    vector(df[outcome_column], "outcome", len(df), allow_empty=True)
     treated_idx = df.index[df[treatment_column] == 1].tolist()
     control_idx = df.index[df[treatment_column] == 0].tolist()
 
     ps_treated = df.loc[treated_idx, ps_column].values
     ps_control = df.loc[control_idx, ps_column].values
 
-    pairs: list[tuple[int, int]] = []
+    pairs: list[tuple[object, object]] = []
     used_controls: set = set()
     control_position = {idx: pos for pos, idx in enumerate(control_idx)}
 
     for t_idx, t_ps in zip(treated_idx, ps_treated):
+        if not control_idx or (not replace and len(used_controls) == len(control_idx)):
+            break
         distances = np.abs(ps_control - t_ps)
         if not replace:
             distances = distances.copy()
@@ -99,7 +104,7 @@ def nearest_neighbor_match(
 
     if n_matched == 0:
         return PSMResult(
-            matched_df=df.iloc[:0].copy(),
+            matched_df=df.iloc[:0].copy().assign(_pair_id=pd.Series(dtype=int)),
             pairs=[],
             n_matched=0,
             n_unmatched_treated=len(treated_idx),
@@ -113,14 +118,17 @@ def nearest_neighbor_match(
         [pd.DataFrame(treated_rows), pd.DataFrame(control_rows)],
         ignore_index=True,
     )
-    matched_df["_pair_id"] = np.repeat(np.arange(n_matched), 2)
+    matched_df["_pair_id"] = np.tile(np.arange(n_matched), 2)
 
     diffs = []
     for t_idx, c_idx in pairs:
         diffs.append(df.loc[t_idx, outcome_column] - df.loc[c_idx, outcome_column])
     diffs = np.array(diffs, dtype=float)
     att = float(np.mean(diffs))
-    att_se = float(np.std(diffs, ddof=1) / np.sqrt(n_matched)) if n_matched > 1 else None
+    att_se = (
+        float(np.std(diffs, ddof=1) / np.sqrt(n_matched))
+        if n_matched > 1 and not replace else np.nan
+    )
 
     return PSMResult(
         matched_df=matched_df,
@@ -137,7 +145,7 @@ def compute_att(
     treatment_column: str = "treatment",
     outcome_column: str = "outcome",
 ) -> float:
-    """Naive difference-in-means ATT (no adjustment)."""
+    """Unadjusted mean difference; generally not a causal ATT or ATE."""
     treated = df[df[treatment_column] == 1][outcome_column]
     control = df[df[treatment_column] == 0][outcome_column]
     return float(treated.mean() - control.mean())

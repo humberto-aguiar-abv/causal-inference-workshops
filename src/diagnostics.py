@@ -13,7 +13,8 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 
-from .ipw import truncate_weights
+from .ipw import truncate_weights, effective_sample_size
+from ._validation import binary_treatment, propensity_vector, vector, weight_vector
 
 
 @dataclass
@@ -39,11 +40,13 @@ def compute_smd(
     Optionally computes a weighted SMD when weights are supplied (for IPW
     balance checks).
     """
+    binary_treatment(df[treatment_column], require_both=False, allow_empty=True)
+    vector(df[covariate], covariate, len(df), allow_empty=True)
     treated = df[df[treatment_column] == 1]
     control = df[df[treatment_column] == 0]
 
     if weights is not None:
-        w = np.asarray(weights, dtype=float)
+        w = weight_vector(weights, len(df), allow_empty=True)
         w_t = w[df[treatment_column] == 1]
         w_c = w[df[treatment_column] == 0]
         y_t = treated[covariate].values
@@ -56,6 +59,8 @@ def compute_smd(
         var_c = np.sum(w_c * (y_c - mean_c) ** 2) / np.sum(w_c)
         pooled_var = (var_t + var_c) / 2.0
     else:
+        if len(treated) < 2 or len(control) < 2:
+            return np.nan
         mean_t = treated[covariate].mean()
         mean_c = control[covariate].mean()
         var_t = treated[covariate].var(ddof=1)
@@ -128,7 +133,9 @@ def smd_within_strata(
         for cov in covariates:
             row[f"smd_{cov}"] = compute_smd(sub, cov, treatment_column)
         smd_vals = [row[f"smd_{c}"] for c in covariates]
-        row["max_abs_smd"] = float(np.nanmax(np.abs(smd_vals)))
+        row["max_abs_smd"] = (
+            float(np.max(np.abs(smd_vals))) if np.isfinite(smd_vals).all() else np.nan
+        )
         rows.append(row)
     return pd.DataFrame(rows)
 
@@ -179,13 +186,20 @@ def overlap_plot(
     Returns the figure and a dict of overlap diagnostics.
     """
     df_out = df.copy()
-    df_out[ps_column] = np.asarray(propensity, dtype=float)
+    binary_treatment(df[treatment_column], require_both=False)
+    df_out[ps_column] = propensity_vector(propensity, len(df))
     treated = df_out[df_out[treatment_column] == 1][ps_column]
     control = df_out[df_out[treatment_column] == 0][ps_column]
 
     fig, ax = plt.subplots(figsize=figsize)
-    sns.kdeplot(treated, ax=ax, fill=True, alpha=0.5, label="Treated", color="tab:red")
-    sns.kdeplot(control, ax=ax, fill=True, alpha=0.5, label="Control", color="tab:blue")
+    for values, label, color in [(treated, "Treated", "tab:red"), (control, "Control", "tab:blue")]:
+        if len(values) > 1 and values.nunique() > 1:
+            sns.kdeplot(values, ax=ax, fill=True, alpha=0.5, label=label, color=color, clip=(0, 1))
+        elif len(values):
+            ax.axvline(values.iloc[0], label=label, color=color)
+    if treated.empty or control.empty:
+        ax.text(0.02, 0.95, "One treatment arm is absent: overlap cannot be assessed",
+                transform=ax.transAxes, va="top")
     ax.set_xlabel("Propensity Score P(A=1 | L)")
     ax.set_ylabel("Density")
     ax.set_title("Overlap / Common Support: Propensity Score by Treatment Arm")
@@ -198,8 +212,8 @@ def overlap_plot(
         "ps_treated_max": float(treated.max()),
         "ps_control_min": float(control.min()),
         "ps_control_max": float(control.max()),
-        "overlap_min": float(max(treated.min(), control.min())),
-        "overlap_max": float(min(treated.max(), control.max())),
+        "overlap_min": float(max(treated.min(), control.min())) if len(treated) and len(control) else np.nan,
+        "overlap_max": float(min(treated.max(), control.max())) if len(treated) and len(control) else np.nan,
     }
     return fig, diag
 
@@ -210,8 +224,8 @@ def weight_diagnostics(
     figsize: tuple[int, int] = (8, 4),
 ) -> tuple[plt.Figure, dict]:
     """Histogram of IPW weights with summary stats."""
-    a = np.asarray(treatment, dtype=int).ravel()
-    w = np.asarray(weights, dtype=float)
+    a = binary_treatment(treatment, require_both=False)
+    w = weight_vector(weights, len(a))
 
     fig, axes = plt.subplots(1, 2, figsize=figsize)
     axes[0].hist(w[a == 1], bins=50, alpha=0.7, label="Treated", color="tab:red")
@@ -231,6 +245,9 @@ def weight_diagnostics(
     fig.tight_layout()
 
     stats = {
+        "n_effective": effective_sample_size(w),
+        "n_effective_treated": effective_sample_size(w[a == 1]),
+        "n_effective_control": effective_sample_size(w[a == 0]),
         "max_weight": float(np.max(w)),
         "mean_weight": float(np.mean(w)),
         "pct_gt_10": float(np.mean(w > 10) * 100),
@@ -240,3 +257,37 @@ def weight_diagnostics(
         "sum_control": float(np.sum(w[a == 0])),
     }
     return fig, stats
+
+
+def unsupported_units(
+    df: pd.DataFrame,
+    ps: np.ndarray,
+    treatment_col: str = "treatment",
+    ps_col: str = "propensity",
+    grid: int = 50,
+    min_opposite: int = 5,
+) -> tuple[pd.DataFrame, int]:
+    """Count observations in empirical PS bins with sparse opposite arms.
+
+    This is a sample-size- and bin-dependent diagnostic, not a test of
+    structural positivity or proof that a population effect is unidentified.
+    """
+    for name, value in [("grid", grid), ("min_opposite", min_opposite)]:
+        if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    binary_treatment(df[treatment_col], require_both=False)
+    d = df.copy()
+    d[ps_col] = propensity_vector(ps, len(d))
+    d["_bin"] = pd.cut(d[ps_col], bins=grid, labels=False, include_lowest=True)
+    rows = []
+    for b, sub in d.groupby("_bin", observed=True):
+        n_t = int((sub[treatment_col] == 1).sum())
+        n_c = int((sub[treatment_col] == 0).sum())
+        rows.append({
+            "ps_bin": int(b), "ps_lo": sub[ps_col].min(), "ps_hi": sub[ps_col].max(),
+            "n_treated": n_t, "n_control": n_c,
+            "n_unsupported": (n_t if n_c < min_opposite else 0)
+                             + (n_c if n_t < min_opposite else 0),
+        })
+    out = pd.DataFrame(rows)
+    return out, int(out["n_unsupported"].sum())

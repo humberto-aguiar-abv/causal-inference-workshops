@@ -36,7 +36,8 @@ units). Using the good-overlap dataset (overlap_strength=1.0):
 3. Report:
    - Number of treated units matched / unmatched.
    - Post-match standardized mean differences (SMDs) for each covariate.
-   - The matched ATT estimate vs. the true ATE (1500).
+   - The effect among matched treated units vs. the true effect (1500).
+     Here the effect is constant, so this target equals the ATT and ATE.
 
 Are all post-match SMDs below 0.10? How close is the matched ATT to 1500?
 """

@@ -27,7 +27,7 @@ def test_treatment_rate_changes_with_overlap_strength():
     df_low = generate_data(n=2000, overlap_strength=1.0, seed=1)
     df_high = generate_data(n=2000, overlap_strength=6.0, seed=1)
     # Stronger overlap_strength -> more extreme propensity scores
-    assert df_low["treatment"].mean() != df_high["treatment"].mean() or True
+    assert df_high["treatment"].mean() > df_low["treatment"].mean() + .3
 
 
 def test_true_ate_known():
@@ -50,6 +50,12 @@ def test_reproducibility_same_seed():
 def test_overlap_strength_extreme_propensity():
     df_good = generate_data(n=3000, overlap_strength=1.0, seed=3)
     df_poor = generate_data(n=3000, overlap_strength=6.0, seed=3)
-    # Estimate ps via the true formula is not stored; compare treatment rate extremes proxy:
-    # poor overlap should have more deterministic assignment (higher |logit| magnitude).
-    assert df_poor["treatment"].nunique() <= 2
+    X = np.column_stack([np.ones(len(df_good)), df_good[["age", "income", "education"]]])
+    base = np.array([0., .03, .00004, .5])
+    intercept = np.array([-4., 0., 0., 0.])
+    ps_good = true_propensity(X, intercept + base)
+    ps_poor = true_propensity(X, intercept + 6 * base)
+    assert np.all((ps_good > 0) & (ps_good < 1))
+    assert ps_poor.mean() > .99
+    assert np.mean(ps_poor > .99) > np.mean(ps_good > .99)
+    assert df_poor.treatment.mean() > df_good.treatment.mean() + .3

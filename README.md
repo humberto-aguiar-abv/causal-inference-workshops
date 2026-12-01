@@ -20,13 +20,13 @@ so every estimator can be validated against ground truth.
 ### Start the workshop environment
 
 ```bash
-cd propensity_score
+cd causal-inference-workshops
 make build     # first time only: builds the image (~2-3 min)
 make run      # starts JupyterLab in the background
 ```
 
 Then open **<http://localhost:8888>** in your browser (no token/password required) and
-navigate to `notebooks/propensity_score_workshop.ipynb`.
+navigate to `notebooks/5_propensity_score/propensity_score_workshop.ipynb`.
 
 Run cells top-to-bottom with **Shift+Enter**, or use **Run → Run All Cells**.
 
@@ -61,7 +61,7 @@ make help     # list all targets
 | 6 | Inverse probability weighting | HT vs Hajek, truncation |
 | 7 | Stratification | Quintile subclassification, pooled ATE |
 | 8 | Diagnostics | SMD, Love plots, weight distributions |
-| 9 | Validation vs. truth | Bias of each estimator vs. the true ATE |
+| 9 | Validation vs. truth | Realized errors vs. the true ATE |
 | 10 | Pitfalls | Misspecification, mediators, colliders, variance |
 | 11 | Hands-on challenges | Two exercises with a solutions key |
 | 12 | Wrap-up | Choosing a method for your problem |
@@ -71,13 +71,13 @@ make help     # list all targets
 ## Repository layout
 
 ```
-propensity_score/
+causal-inference-workshops/
 ├── Plan/
 │   ├── instructions.md            # original workshop brief
 │   └── plan.md                    # implementation plan
 ├── References/                    # source material for the curriculum
 ├── notebooks/
-│   └── propensity_score_workshop.ipynb
+│   └── 5_propensity_score/propensity_score_workshop.ipynb
 ├── src/
 │   ├── dgp.py                     # data generating process (known ATE)
 │   ├── ps_estimation.py           # propensity score estimation
@@ -97,6 +97,9 @@ propensity_score/
 ---
 
 ## Running without Docker (optional)
+
+Use Python 3.11 (the Docker version). Dependency ranges are not an exact lockfile;
+small numerical differences across versions are possible.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
@@ -122,10 +125,20 @@ from src.diagnostics import smd_pre_post, love_plot, overlap_plot
 
 ## A note on identification
 
-Propensity score methods are the **weakest** identification strategy among standard
-causal designs: they require **conditional independence** (no unmeasured confounder),
-which is **not testable** from the data. Observed covariate balance is evidence that
-adjustment *worked*, not proof that confounding is absent.
+Propensity score methods require a sufficient baseline adjustment set, consistency,
+no interference, and positivity. Covariate balance cannot prove that unmeasured
+confounding is absent. IV, DiD, and RDD require different substantive assumptions;
+choose a design from the scientific setting rather than a universal ranking.
 
-When a stronger design is available — difference-in-differences, instrumental
-variables, regression discontinuity — prefer it over matching on observables.
+The workshop reports realized errors for one dataset and Monte Carlo bias across
+simulated datasets. Its IPW SEs use distinct HT/Hajek influence functions with
+propensities and truncation thresholds treated as fixed; they are not bounds on
+full-procedure uncertainty. For smooth IPW, consider a joint sandwich or a bootstrap
+that refits all estimation steps. Ordinary bootstrap inference is not automatically
+valid for fixed-neighbor matching.
+
+Matching is greedy in dataframe order and targets retained treated units. The paired
+SE is descriptive and unavailable with replacement or fewer than two pairs.
+Stratification returns an unavailable full-sample estimate if any stratum lacks an
+arm; singleton arms have unavailable variance. Kish ESS describes weight
+concentration and is reported separately by arm, not as a fraction of causal information.

@@ -72,7 +72,9 @@ def generate_data(
     overlap_strength : float
         Scales the treatment-assignment coefficients. Larger values push
         propensity scores toward 0 or 1, creating poorer overlap / positivity
-        violations (e.g. 1.0 good, 3.0 moderate, 6.0 poor).
+        problems (1.0 good, 2.0 poor, 4.0 extremely sparse). The logistic
+        probabilities remain strictly between zero and one mathematically;
+        finite samples may nevertheless contain only one treatment arm.
     tau : float
         True additive treatment effect.
     seed : int

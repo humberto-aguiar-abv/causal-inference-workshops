@@ -13,6 +13,8 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 
+from ._validation import binary_treatment
+
 
 @dataclass
 class PSModelResult:
@@ -42,18 +44,24 @@ def estimate_propensity(
         Names of the covariates, used for the coefficient table.
     use_statsmodels : bool, default False
         If True, fit with statsmodels Logit to obtain coefficient inference
-        (standard errors, p-values). Otherwise uses scikit-learn.
+        (standard errors, p-values), without regularization. Otherwise uses
+        scikit-learn with L2 regularization (C=1).
 
     Returns
     -------
     PSModelResult
         propensity : predicted propensity scores (n_units,)
         model : fitted estimator object
-        coefficients : DataFrame of coefficients (statsmodels only)
+        coefficients : coefficient table when feature names are supplied;
+            statsmodels also includes standard errors and p-values
         intercept : intercept term
     """
     X_arr = np.asarray(X, dtype=float)
-    y = np.asarray(treatment, dtype=int).ravel()
+    if X_arr.ndim != 2 or X_arr.shape[1] == 0 or not np.isfinite(X_arr).all():
+        raise ValueError("X must be a finite two-dimensional feature matrix")
+    y = binary_treatment(treatment, X_arr.shape[0])
+    if feature_names is not None and len(feature_names) != X_arr.shape[1]:
+        raise ValueError("feature_names must match the number of features")
 
     if use_statsmodels:
         import statsmodels.api as sm
@@ -61,13 +69,14 @@ def estimate_propensity(
         X_with_const = sm.add_constant(X_arr, has_constant="add")
         model = sm.Logit(y, X_with_const).fit(disp=0)
         propensity = model.predict(X_with_const)
+        names = feature_names if feature_names is not None else [f"x{i}" for i in range(X_arr.shape[1])]
         coef_table = pd.DataFrame(
             {
                 "coef": model.params,
                 "std_err": model.bse,
                 "pvalue": model.pvalues,
             },
-            index=["const"] + (feature_names or [f"x{i}" for i in range(X_arr.shape[1])]),
+            index=["const"] + list(names),
         )
         return PSModelResult(
             propensity=propensity,
@@ -77,7 +86,7 @@ def estimate_propensity(
         )
 
     model = LogisticRegression(
-        C=1.0, solver="lbfgs", max_iter=1000, random_state=42
+        C=1.0, solver="newton-cholesky", max_iter=1000, random_state=42
     )
     model.fit(X_arr, y)
     propensity = model.predict_proba(X_arr)[:, 1]

@@ -116,3 +116,40 @@ def test_ipw_se_positive():
     w = compute_ipw_weights(np.full(200, 0.5), a, estimator="ht")
     se = ipw_se(y, a, w, estimator="hajek")
     assert se > 0
+
+
+def test_ht_se_retains_random_assignment_variation_with_constant_arm_outcomes():
+    y = np.array([10., 10., 4., 4.])
+    a = np.array([1, 1, 0, 0])
+    assert ipw_se(y, a, np.full(4, 2.), estimator="ht") == 7.
+
+
+def test_hajek_se_uses_arm_denominators_and_is_scale_invariant():
+    y = np.array([10., 20., 2., 6.])
+    a = np.array([1, 1, 0, 0])
+    raw = np.array([5., 5., 1.25, 1.25])
+    # Ratio-estimator influence values are [-10, 10, 4, -4].
+    expected = np.sqrt(14.5)
+    assert np.isclose(ipw_se(y, a, raw), expected)
+    rescaled = raw * np.where(a == 1, 7., .3)
+    assert np.isclose(ipw_se(y, a, rescaled), expected)
+
+
+def test_result_ate_respects_selected_estimator():
+    df = pd.DataFrame({"treatment": [1, 1, 0, 0], "outcome": [10., 20., 2., 6.]})
+    for estimator, expected in [("ht", 35.), ("hajek", 11.)]:
+        result = ipw_estimate(df, np.full(4, .2), estimator=estimator)
+        assert result.ate == expected
+        assert result.estimator == estimator
+        assert result.se_method == "fixed_propensity"
+        assert result.weight_stats["n_effective_treated"] == 2.
+        assert result.weight_stats["n_effective_control"] == 2.
+
+
+def test_hajek_equals_weighted_treatment_regression_for_arbitrary_weights():
+    import statsmodels.api as sm
+    y = np.array([4., 6., 10., 15., 20., 11.])
+    a = np.array([0, 0, 0, 1, 1, 1])
+    w = np.array([1., 7., 3., 5., 2., 8.])
+    fit = sm.WLS(y, sm.add_constant(a), weights=w).fit()
+    assert np.isclose(ate_ipw(y, a, w), fit.params[1])

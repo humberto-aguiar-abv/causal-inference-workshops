@@ -128,3 +128,34 @@ def test_smd_within_strata_detects_within_stratum_imbalance():
     assert out["max_abs_smd"].max() > 0.5
     # every stratum contains both arms here
     assert out["max_abs_smd"].notna().all()
+
+
+def test_sparse_bin_counts_both_arms():
+    from src.diagnostics import unsupported_units
+    df = pd.DataFrame({"treatment": [1, 1, 0, 0]})
+    table, count = unsupported_units(df, np.full(4, .5), grid=1)
+    assert count == 4
+    assert table.n_unsupported.sum() == 4
+    assert unsupported_units(df, np.full(4, .5), grid=1, min_opposite=2)[1] == 0
+
+
+def test_single_arm_overlap_is_unavailable_and_all_observations_sparse():
+    from src.diagnostics import unsupported_units
+    df = pd.DataFrame({"treatment": [1, 1, 1]})
+    ps = np.array([.8, .9, .95])
+    _, diag = overlap_plot(df, ps)
+    assert np.isnan(diag["overlap_min"])
+    assert np.isnan(diag["overlap_max"])
+    assert unsupported_units(df, ps)[1] == 3
+
+
+def test_undefined_stratum_balance_is_not_a_pass():
+    df = pd.DataFrame({"treatment": [1, 1, 0, 0], "x": [1., 2., 3., 4.], "_stratum": [0, 0, 1, 1]})
+    out = smd_within_strata(df, ["x"])
+    assert out.max_abs_smd.isna().all()
+
+
+def test_weight_diagnostics_include_arm_ess():
+    _, stats = weight_diagnostics(np.array([1., 1., 1., 3.]), np.array([1, 1, 0, 0]))
+    assert stats["n_effective_treated"] == 2.
+    assert np.isclose(stats["n_effective_control"], 1.6)
