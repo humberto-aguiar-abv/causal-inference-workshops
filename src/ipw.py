@@ -61,7 +61,7 @@ def compute_ipw_weights(
     Parameters
     ----------
     propensity : array-like of shape (n_units,)
-        Estimated propensity scores P(A=1 | X).
+        Estimated propensity scores p(T=1 | X).
     treatment : array-like of shape (n_units,)
         Binary treatment indicator (0/1).
     estimator : {'ht', 'hajek'}, default 'hajek'

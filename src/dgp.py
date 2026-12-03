@@ -1,8 +1,8 @@
-r"""Data generating process for the propensity score workshop.
+r"""Data generating process for the retail loyalty propensity score workshop.
 
 Implements the DAG:
 
-    Age, Income, Education (L)  ->  Treatment (A)  ->  Outcome (Y)
+    Age, Income, Education (X)  ->  VIP upgrade (T)  ->  Annual spend (Y)
              \_____________________/                 /
                      \_____________________________/
 
@@ -34,7 +34,7 @@ class DGPParams:
     outcome_income_coef: float = 0.02
     outcome_education_coef: float = 200.0
 
-    # Treatment model: logit(P(A=1|L)) = -4 + 0.03*Age + 0.00004*Income + 0.5*Education
+    # Treatment model: logit(p(T=1|X)) = -4 + 0.03*Age + 0.00004*Income + 0.5*Education
     treatment_intercept: float = -4.0
     treatment_age_coef: float = 0.03
     treatment_income_coef: float = 0.00004
@@ -47,7 +47,7 @@ def true_ate(tau: float) -> float:
 
 
 def true_propensity(X: np.ndarray, coeffs: np.ndarray) -> np.ndarray:
-    """True propensity score P(A=1 | X) via the logistic link."""
+    """True propensity score p(T=1 | X) via the logistic link."""
     logit = X @ coeffs
     return 1.0 / (1.0 + np.exp(-logit))
 
@@ -63,7 +63,11 @@ def generate_data(
     seed: int = 42,
     outcome_noise: float = 100.0,
 ) -> pd.DataFrame:
-    """Generate a synthetic observational dataset.
+    """Generate a synthetic retail loyalty observational dataset.
+
+    Treatment is opt-in to a paid VIP tier (1) versus a standard account (0);
+    outcome is annual spend in currency units. Under the default constant
+    effect, VIP increases annual spend by 1,500 currency units per customer.
 
     Parameters
     ----------

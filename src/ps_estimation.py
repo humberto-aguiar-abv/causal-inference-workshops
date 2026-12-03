@@ -32,7 +32,7 @@ def estimate_propensity(
     feature_names: list[str] | None = None,
     use_statsmodels: bool = False,
 ) -> PSModelResult:
-    """Estimate propensity scores P(A=1 | X) via logistic regression.
+    """Estimate propensity scores p(T=1 | X) via logistic regression.
 
     Parameters
     ----------

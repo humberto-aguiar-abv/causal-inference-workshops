@@ -1,12 +1,19 @@
-# Propensity Score Workshop — Causal Inference Guild
+# Propensity Score Workshop — Retail Loyalty Tier Upgrade
 
 A hands-on, reproducible workshop on **Propensity Score** methods: estimation, matching
 (PSM), inverse probability weighting (IPW), and stratification/subclassification — with
 diagnostics (balance, overlap, weight stability) and the pitfalls that break them in
 practice.
 
-Everything runs against a **synthetic data generating process with a known true ATE**,
-so every estimator can be validated against ground truth.
+The fictional study asks how opting into a paid VIP subscription affects annual
+customer spend compared with remaining on a standard account. Age, income, and
+education influence both opt-in and baseline purchasing power. Treatment is $T=1$
+for VIP and $T=0$ for standard, $X$ denotes the baseline covariates, and
+$p(T=1 \mid X)$ is the propensity score. Annual spend is $Y$, in currency units.
+
+The synthetic data generating process sets the true ATE to **1,500 currency units
+of incremental annual spend per customer**. A targeted credit-line upgrade is a
+related application that would require a separately defined intervention.
 
 ---
 

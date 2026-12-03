@@ -200,7 +200,7 @@ def overlap_plot(
     if treated.empty or control.empty:
         ax.text(0.02, 0.95, "One treatment arm is absent: overlap cannot be assessed",
                 transform=ax.transAxes, va="top")
-    ax.set_xlabel("Propensity Score P(A=1 | L)")
+    ax.set_xlabel("Propensity Score p(T=1 | X)")
     ax.set_ylabel("Density")
     ax.set_title("Overlap / Common Support: Propensity Score by Treatment Arm")
     ax.legend()
