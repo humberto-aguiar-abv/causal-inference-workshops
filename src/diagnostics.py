@@ -145,20 +145,20 @@ def love_plot(
     threshold: float = 0.10,
     figsize: tuple[int, int] = (8, 5),
 ) -> plt.Figure:
-    """Love plot: pre vs post SMD per covariate with a balance threshold line.
+    """Plot pre-adjustment SMDs and, when provided, post-adjustment SMDs.
 
-    Expects smd_df with columns ['covariate', 'smd_pre', 'smd_post'].
+    Expects columns ``covariate`` and ``smd_pre``; ``smd_post`` is optional.
     """
     fig, ax = plt.subplots(figsize=figsize)
     covariates = smd_df["covariate"].tolist()
     y_pos = np.arange(len(covariates))[::-1]
 
     ax.scatter(smd_df["smd_pre"], y_pos, color="tab:red", label="Pre-adjustment", zorder=3)
-    ax.scatter(smd_df["smd_post"], y_pos, color="tab:blue", label="Post-adjustment", zorder=3)
-
-    for i, (_, row) in enumerate(smd_df.iterrows()):
-        ax.plot([row["smd_pre"], row["smd_post"]], [y_pos[i], y_pos[i]],
-                color="gray", alpha=0.5, zorder=2)
+    if "smd_post" in smd_df.columns:
+        ax.scatter(smd_df["smd_post"], y_pos, color="tab:blue", label="Post-adjustment", zorder=3)
+        for i, (_, row) in enumerate(smd_df.iterrows()):
+            ax.plot([row["smd_pre"], row["smd_post"]], [y_pos[i], y_pos[i]],
+                    color="gray", alpha=0.5, zorder=2)
 
     ax.axvline(threshold, color="black", linestyle="--", linewidth=1)
     ax.axvline(-threshold, color="black", linestyle="--", linewidth=1)
@@ -167,7 +167,8 @@ def love_plot(
     ax.set_yticks(y_pos)
     ax.set_yticklabels(covariates)
     ax.set_xlabel("Standardized Mean Difference (SMD)")
-    ax.set_title("Love Plot: Covariate Balance Pre vs Post Adjustment")
+    title = "Love Plot: Covariate Balance Pre vs Post Adjustment" if "smd_post" in smd_df.columns else "Love Plot: Covariate Balance Before Adjustment"
+    ax.set_title(title)
     ax.legend()
     ax.grid(axis="x", alpha=0.3)
     fig.tight_layout()

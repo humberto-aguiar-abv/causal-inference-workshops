@@ -1,7 +1,7 @@
 # Propensity Score Workshop — Retail Loyalty Tier Upgrade
 
 A hands-on, reproducible workshop on **Propensity Score** methods: estimation, matching
-(PSM), inverse probability weighting (IPW), and stratification/subclassification — with
+(PSM), inverse probability weighting (IPW), augmented IPW (AIPW), and stratification/subclassification — with
 diagnostics (balance, overlap, weight stability) and the pitfalls that break them in
 practice.
 
@@ -66,12 +66,13 @@ make help     # list all targets
 | 4 | Overlap / common support | Positivity violations, trimming decisions |
 | 5 | Propensity score matching | 1:1 NN matching, calipers, ATT |
 | 6 | Inverse probability weighting | HT vs Hajek, truncation |
-| 7 | Stratification | Quintile subclassification, pooled ATE |
-| 8 | Diagnostics | SMD, Love plots, weight distributions |
-| 9 | Validation vs. truth | Realized errors vs. the true ATE |
-| 10 | Pitfalls | Misspecification, mediators, colliders, variance |
-| 11 | Hands-on challenges | Two exercises with a solutions key |
-| 12 | Wrap-up | Choosing a method for your problem |
+| 7 | Doubly robust AIPW | Propensity and outcome models, ATE |
+| 8 | Stratification | Quintile subclassification, pooled ATE |
+| 9 | Diagnostics | SMD, Love plots, weight distributions |
+| 10 | Validation vs. truth | Realized errors vs. the true ATE |
+| 11 | Pitfalls | Misspecification, mediators, colliders, variance |
+| 12 | Hands-on challenges | Two exercises with a solutions key |
+| 13 | Wrap-up | Choosing a method for your problem |
 
 ---
 
@@ -89,6 +90,7 @@ causal-inference-workshops/
 │   ├── dgp.py                     # data generating process (known ATE)
 │   ├── ps_estimation.py           # propensity score estimation
 │   ├── psm.py                     # nearest-neighbor matching
+│   ├── aipw.py                    # doubly robust AIPW estimator
 │   ├── ipw.py                     # HT / Hajek weights, truncation
 │   ├── stratification.py          # propensity-score subclassification
 │   ├── diagnostics.py             # SMD, Love plot, overlap, weight stats
@@ -124,6 +126,7 @@ from src.dgp import generate_data, true_ate
 from src.ps_estimation import estimate_propensity
 from src.psm import nearest_neighbor_match
 from src.ipw import ipw_estimate, compute_ipw_weights
+from src.aipw import aipw_estimate, aipw_from_predictions
 from src.stratification import stratify_and_estimate
 from src.diagnostics import smd_pre_post, love_plot, overlap_plot
 ```
@@ -149,3 +152,8 @@ SE is descriptive and unavailable with replacement or fewer than two pairs.
 Stratification returns an unavailable full-sample estimate if any stratum lacks an
 arm; singleton arms have unavailable variance. Kish ESS describes weight
 concentration and is reported separately by arm, not as a fraction of causal information.
+
+AIPW combines propensity and outcome predictions. The example uses in-sample
+linear outcome regressions; `aipw_from_predictions` also accepts externally
+computed or cross-fitted nuisance predictions. Its score-based SE treats those
+predictions as fixed and is illustrative under misspecification.

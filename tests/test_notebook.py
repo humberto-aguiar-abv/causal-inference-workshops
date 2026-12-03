@@ -25,7 +25,7 @@ def workshop():
                 stream = io.StringIO()
                 with contextlib.redirect_stdout(stream):
                     exec(compile("".join(cell["source"]), f"notebook-cell-{index}", "exec"), namespace)
-                outputs[index] = stream.getvalue()
+                outputs[cell.get("id", str(index))] = stream.getvalue()
     finally:
         plt.show = original_show
         plt.close("all")
@@ -45,7 +45,7 @@ def test_notebook_estimates_and_error_decomposition(workshop):
 
 def test_notebook_prints_ht_se_for_ht_row(workshop):
     ns, outputs = workshop
-    row = next(line for line in outputs[84].splitlines() if line.startswith("HT (no truncation)"))
+    row = next(line for line in outputs["b89ff8a4"].splitlines() if line.startswith("HT (no truncation)"))
     printed_se = float(row.split()[-4])
     assert np.isclose(printed_se, ns["res_ht"].se_ht, atol=.051)
     assert not np.isclose(printed_se, ns["res_ht"].se_hajek, atol=.051)
