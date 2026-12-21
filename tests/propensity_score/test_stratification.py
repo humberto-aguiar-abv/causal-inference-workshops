@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from src.stratification import stratify_and_estimate
+from src.propensity_score.stratification import stratify_and_estimate
 
 
 def test_stratification_returns_pooled_ate():

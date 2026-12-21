@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from src.challenges import challenge_1_solution, challenge_2_solution
+from src.propensity_score.challenges import challenge_1_solution, challenge_2_solution
 
 
 def test_challenge_1_solution_structure():

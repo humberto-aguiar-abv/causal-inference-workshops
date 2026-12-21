@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from src.ipw import (
+from src.propensity_score.ipw import (
     compute_ipw_weights,
     ate_ipw,
     ipw_estimate,

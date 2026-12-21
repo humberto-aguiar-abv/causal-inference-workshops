@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from src.diagnostics import (
+from src.propensity_score.diagnostics import (
     compute_smd,
     compute_all_smds,
     smd_pre_post,
@@ -131,7 +131,7 @@ def test_smd_within_strata_detects_within_stratum_imbalance():
 
 
 def test_sparse_bin_counts_both_arms():
-    from src.diagnostics import unsupported_units
+    from src.propensity_score.diagnostics import unsupported_units
     df = pd.DataFrame({"treatment": [1, 1, 0, 0]})
     table, count = unsupported_units(df, np.full(4, .5), grid=1)
     assert count == 4
@@ -140,7 +140,7 @@ def test_sparse_bin_counts_both_arms():
 
 
 def test_single_arm_overlap_is_unavailable_and_all_observations_sparse():
-    from src.diagnostics import unsupported_units
+    from src.propensity_score.diagnostics import unsupported_units
     df = pd.DataFrame({"treatment": [1, 1, 1]})
     ps = np.array([.8, .9, .95])
     _, diag = overlap_plot(df, ps)

@@ -4,11 +4,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.ipw import compute_ipw_weights, ate_ipw, ipw_se, ipw_estimate, truncate_weights
-from src.psm import nearest_neighbor_match
-from src.ps_estimation import estimate_propensity
-from src.stratification import stratify_and_estimate
-from src.diagnostics import compute_smd, unsupported_units
+from src.propensity_score.ipw import compute_ipw_weights, ate_ipw, ipw_se, ipw_estimate, truncate_weights
+from src.propensity_score.psm import nearest_neighbor_match
+from src.propensity_score.ps_estimation import estimate_propensity
+from src.propensity_score.stratification import stratify_and_estimate
+from src.propensity_score.diagnostics import compute_smd, unsupported_units
 
 
 @pytest.mark.parametrize("scores", [np.array([[.2], [.8]]), [.5], [np.nan, .5], [-.1, .5], [.5, 1.1]])

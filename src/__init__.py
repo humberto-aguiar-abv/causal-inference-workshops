@@ -1,1 +1,1 @@
-"""Propensity score methods workshop library."""
+"""Workshop-specific causal inference packages."""

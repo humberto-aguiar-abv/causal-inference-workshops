@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-NOTEBOOK = Path(__file__).resolve().parents[1] / "notebooks/5_propensity_score/propensity_score_workshop.ipynb"
+NOTEBOOK = Path(__file__).resolve().parents[2] / "notebooks/5_propensity_score/propensity_score_workshop.ipynb"
 
 
 @pytest.fixture(scope="module")

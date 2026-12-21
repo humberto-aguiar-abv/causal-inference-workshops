@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from src.ps_estimation import estimate_propensity, add_propensity_scores
+from src.propensity_score.ps_estimation import estimate_propensity, add_propensity_scores
 
 
 def test_estimate_propensity_output_shapes():
@@ -39,7 +39,7 @@ def test_add_propensity_scores_attaches_column():
 
 
 def test_statsmodels_recovers_known_assignment_coefficients():
-    from src.dgp import generate_data
+    from src.propensity_score.dgp import generate_data
     df = generate_data(n=20000, seed=17)
     result = estimate_propensity(df[["age", "income", "education"]], df.treatment,
                                  feature_names=["age", "income", "education"], use_statsmodels=True)
@@ -51,7 +51,7 @@ def test_statsmodels_recovers_known_assignment_coefficients():
 
 
 def test_sklearn_and_statsmodels_agree_on_workshop_scale():
-    from src.dgp import generate_data
+    from src.propensity_score.dgp import generate_data
     df = generate_data(seed=42)
     X = df[["age", "income", "education"]]
     sklearn = estimate_propensity(X, df.treatment)

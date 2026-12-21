@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from src.dgp import DGPParams, generate_data, true_ate, true_propensity
+from src.propensity_score.dgp import DGPParams, generate_data, true_ate, true_propensity
 
 
 def test_generate_data_shape_and_columns():

@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from src.psm import nearest_neighbor_match, compute_att
+from src.propensity_score.psm import nearest_neighbor_match, compute_att
 
 
 def test_nearest_neighbor_match_returns_pairs():
