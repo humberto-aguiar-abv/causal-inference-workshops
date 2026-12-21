@@ -80,22 +80,17 @@ make help     # list all targets
 
 ```
 causal-inference-workshops/
-├── Plan/
-│   ├── instructions.md            # original workshop brief
-│   └── plan.md                    # implementation plan
-├── References/                    # source material for the curriculum
+├── references/                    # local, ignored source material and SCM brief
 ├── notebooks/
-│   └── 5_propensity_score/propensity_score_workshop.ipynb
+│   ├── 5_propensity_score/propensity_score_workshop.ipynb
+│   └── 6_synthetic_control/synthetic_control_workshop.ipynb
 ├── src/
-│   ├── dgp.py                     # data generating process (known ATE)
-│   ├── ps_estimation.py           # propensity score estimation
-│   ├── psm.py                     # nearest-neighbor matching
-│   ├── aipw.py                    # doubly robust AIPW estimator
-│   ├── ipw.py                     # HT / Hajek weights, truncation
-│   ├── stratification.py          # propensity-score subclassification
-│   ├── diagnostics.py             # SMD, Love plot, overlap, weight stats
-│   └── challenges.py              # exercises + solutions key
-├── tests/                         # pytest suite for every module
+│   ├── propensity_score/          # propensity-score estimators and diagnostics
+│   └── synthetic_control/         # SCM data, estimator, and diagnostics
+├── tests/
+│   ├── propensity_score/          # propensity-score workshop tests
+│   ├── synthetic_control/         # SCM workshop tests
+│   └── conftest.py                # shared test setup
 ├── Dockerfile
 ├── docker-compose.yml
 ├── Makefile
@@ -122,13 +117,13 @@ jupyter lab                         # open the notebook manually
 ## Core API
 
 ```python
-from src.dgp import generate_data, true_ate
-from src.ps_estimation import estimate_propensity
-from src.psm import nearest_neighbor_match
-from src.ipw import ipw_estimate, compute_ipw_weights
-from src.aipw import aipw_estimate, aipw_from_predictions
-from src.stratification import stratify_and_estimate
-from src.diagnostics import smd_pre_post, love_plot, overlap_plot
+from src.propensity_score.dgp import generate_data, true_ate
+from src.propensity_score.ps_estimation import estimate_propensity
+from src.propensity_score.psm import nearest_neighbor_match
+from src.propensity_score.ipw import ipw_estimate, compute_ipw_weights
+from src.propensity_score.aipw import aipw_estimate, aipw_from_predictions
+from src.propensity_score.stratification import stratify_and_estimate
+from src.propensity_score.diagnostics import smd_pre_post, love_plot, overlap_plot
 ```
 
 ---
@@ -157,3 +152,24 @@ AIPW combines propensity and outcome predictions. The example uses in-sample
 linear outcome regressions; `aipw_from_predictions` also accepts externally
 computed or cross-fitted nuisance predictions. Its score-based SE treats those
 predictions as fixed and is illustrative under misspecification.
+
+---
+
+## Synthetic Control workshop
+
+The [Synthetic Control notebook](notebooks/6_synthetic_control/synthetic_control_workshop.ipynb) is a three-hour workshop using California's Proposition 99 and the published, retrospectively restricted pool of 38 donor states. It teaches outcome-history SCM, chronological validation, placebos, donor sensitivity, and qualified communication of California-specific effects in annual cigarette packs per resident. The workshops use separate packages: `src/propensity_score/` and `src/synthetic_control/`, with matching test directories. The existing propensity-score modules moved from `src.<module>` to `src.propensity_score.<module>`; update external imports to the new paths. The Synthetic Control imports and acquisition command are unchanged.
+
+Use Python 3.11 and create the repository-local environment, then acquire the data once before workshop time:
+
+```bash
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m src.synthetic_control.data --download
+.venv/bin/python -m pytest tests/ -v
+.venv/bin/python -m pytest tests/synthetic_control/test_notebook.py -v
+.venv/bin/python -m jupyterlab
+```
+
+The explicit data download freezes and verifies the upstream revision and checksum; later notebook runs work offline. The CSV is ignored locally; provenance, data dictionary, licensing and recovery instructions are in [data/synthetic_control/README.md](data/synthetic_control/README.md). The current `source.json` has no pinned revision or checksum yet: network access was unavailable during implementation, so the first successful acquisition must populate and review those fields before they can be versioned. The dataset is a sales proxy and its source pool was retrospectively restricted; package license terms do not independently clear redistribution of third-party data.
+
+For local validation, configure temporary and runtime files inside `work/`, including `TMPDIR`, `XDG_CACHE_HOME`, `MPLCONFIGDIR`, `JUPYTER_RUNTIME_DIR`, and `PYTHONPYCACHEPREFIX`; use `pytest --basetemp=work/tmp/pytest -o cache_dir=work/cache/pytest`. Notebook execution tests use a temporary kernelspec tied to the test interpreter, a 180-second per-cell timeout, and save executed copies under `work/notebook-runs/`. They require a verified local data cache and skip explicitly when it is unavailable. Record measured run times and tested package versions here after those executions complete; they were blocked by unavailable network access during this implementation.
