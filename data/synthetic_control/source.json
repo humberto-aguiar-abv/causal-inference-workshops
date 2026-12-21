@@ -1,0 +1,17 @@
+{
+  "revision": null,
+  "url": null,
+  "sha256": null,
+  "retrieval_date": null,
+  "donor_labels": null,
+  "upstream": "https://github.com/synth-inference/synthdid",
+  "source_path": "data/california_prop99.csv",
+  "delimiter": ";",
+  "schema": ["State", "Year", "PacksPerCapita", "treated"],
+  "coverage": "California and 38 donor states; annual 1970-2000",
+  "study": "Abadie, Diamond and Hainmueller (2010); underlying sales data from Orzechowski and Walker",
+  "license_declaration": "GPL (>= 2) | BSD_3_clause + file LICENSE",
+  "license_notice": "https://synth-inference.github.io/synthdid/LICENSE-text.html",
+  "rights_caveat": "Package licensing does not independently establish redistribution rights for third-party data.",
+  "transformations": "Rename source columns; validate exposure; derive Boolean unit identity and post flag; no outcome scaling in reporting."
+}
