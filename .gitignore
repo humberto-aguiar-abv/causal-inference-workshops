@@ -1,5 +1,11 @@
 */__pycache__
 /references*
+!/references/
+/references/*
+!/references/meta_learners/
+/references/meta_learners/*
+!/references/meta_learners/hillstrom_source.json
+!/references/meta_learners/data_README.md
 /.codex
 /.venv/
 /work/

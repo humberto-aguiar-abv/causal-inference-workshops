@@ -1,0 +1,57 @@
+{
+  "url": "https://raw.githubusercontent.com/W-Tran/uplift-modelling/0b9b1787a33a0f67bd66dda6910b08fa67c1564d/data/hillstrom/Kevin_Hillstrom_MineThatData_E-MailAnalytics_DataMiningChallenge_2008.03.20.csv",
+  "release": "https://blog.minethatdata.com/2008/03/minethatdata-e-mail-analytics-and-data.html",
+  "attribution": "Kevin Hillstrom, MineThatData E-Mail Analytics and Data Mining Challenge (2008)",
+  "revision": "0b9b1787a33a0f67bd66dda6910b08fa67c1564d",
+  "retrieval_date": "2026-12-22",
+  "sha256": "27bab8c5d3669f26ec08ebb50a0a78317542f29501156f2e2af6781fab4cd7e2",
+  "source_rows": 64000,
+  "arm_counts": {
+    "Womens E-Mail": 21387,
+    "Mens E-Mail": 21307,
+    "No E-Mail": 21306
+  },
+  "schema": [
+    "recency",
+    "history_segment",
+    "history",
+    "mens",
+    "womens",
+    "zip_code",
+    "newbie",
+    "channel",
+    "segment",
+    "visit",
+    "conversion",
+    "spend"
+  ],
+  "rights": "The challenge invites analysis; blanket commercial redistribution rights have not been verified. Review the publisher's terms before redistribution or commercial use.",
+  "publisher_url": "https://www.minethatdata.com/Kevin_Hillstrom_MineThatData_E-MailAnalytics_DataMiningChallenge_2008.03.20.csv",
+  "source_kind": "reviewed third-party mirror; publisher bytes unavailable for direct comparison",
+  "categories": {
+    "history_segment": [
+      "1) $0 - $100",
+      "2) $100 - $200",
+      "3) $200 - $350",
+      "4) $350 - $500",
+      "5) $500 - $750",
+      "6) $750 - $1,000",
+      "7) $1,000 +"
+    ],
+    "zip_code": [
+      "Rural",
+      "Surburban",
+      "Urban"
+    ],
+    "channel": [
+      "Multichannel",
+      "Phone",
+      "Web"
+    ],
+    "segment": [
+      "Mens E-Mail",
+      "No E-Mail",
+      "Womens E-Mail"
+    ]
+  }
+}

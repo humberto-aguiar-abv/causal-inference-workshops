@@ -170,6 +170,57 @@ python3.11 -m venv .venv
 .venv/bin/python -m jupyterlab
 ```
 
-The explicit data download freezes and verifies the upstream revision and checksum; later notebook runs work offline. The CSV is ignored locally; provenance, data dictionary, licensing and recovery instructions are in [data/synthetic_control/README.md](data/synthetic_control/README.md). The current `source.json` has no pinned revision or checksum yet: network access was unavailable during implementation, so the first successful acquisition must populate and review those fields before they can be versioned. The dataset is a sales proxy and its source pool was retrospectively restricted; package license terms do not independently clear redistribution of third-party data.
+The explicit data download freezes and verifies the upstream revision and checksum; later notebook runs work offline. The CSV is ignored locally; provenance, data dictionary, licensing and recovery instructions are in [data/synthetic_control/README.md](data/synthetic_control/README.md). The manifest now pins upstream revision `70c1ce3eac58e28c30b67435ca377bb48baa9b8a` and SHA-256 `550d24c2f743507d097692d181bdbbf36c6168a39a0b6fc831cc89d98082f7de`. The dataset is a sales proxy and its source pool was retrospectively restricted; package license terms do not independently clear redistribution of third-party data.
 
-For local validation, configure temporary and runtime files inside `work/`, including `TMPDIR`, `XDG_CACHE_HOME`, `MPLCONFIGDIR`, `JUPYTER_RUNTIME_DIR`, and `PYTHONPYCACHEPREFIX`; use `pytest --basetemp=work/tmp/pytest -o cache_dir=work/cache/pytest`. Notebook execution tests use a temporary kernelspec tied to the test interpreter, a 180-second per-cell timeout, and save executed copies under `work/notebook-runs/`. They require a verified local data cache and skip explicitly when it is unavailable. Record measured run times and tested package versions here after those executions complete; they were blocked by unavailable network access during this implementation.
+For local validation, configure temporary and runtime files inside `work/`, including `TMPDIR`, `XDG_CACHE_HOME`, `MPLCONFIGDIR`, `JUPYTER_RUNTIME_DIR`, and `PYTHONPYCACHEPREFIX`; use `pytest --basetemp=work/tmp/pytest -o cache_dir=work/cache/pytest`. Notebook execution tests use a temporary kernelspec tied to the test interpreter, a 180-second per-cell timeout, and save executed copies under `work/notebook-runs/`. They require a verified local data cache and skip explicitly when it is unavailable. On 2026-12-22, the two fresh-kernel runs took 11.45 and 11.82 seconds with Python 3.11.14, NumPy 1.26.4, pandas 2.3.3 and SciPy 1.17.1; the full Synthetic Control suite passed.
+
+## Causal meta-learners workshop
+
+The [meta-learners notebook](notebooks/7_meta_learners/meta_learners_workshop.ipynb)
+teaches heterogeneous effects, cross-fitting, S/T/X/R learners, DML and doubly robust
+learning, independent evaluation, sensitivity, and policy decisions. Its 18 modules
+can span multiple sessions. The public example compares assignment to men's email
+with assignment to no email; spend is measured over two weeks and includes zeros.
+The primary 0.5 within-comparison assignment probability is an explicit idealized
+analysis assumption, not a verified exact conditional allocation probability.
+
+The implementation uses Python 3.11, EconML 0.16.0, and DoubleML 0.10.1. The
+`constraints-py311.txt` file records the Python 3.11.14 environment used for
+the checks. Install into the prescribed shared environment with:
+
+```bash
+source /home/humberto-aguiar/projects/.venv/bin/activate
+python -c "import sys; print(sys.executable, sys.version)"
+python -m pip install -r requirements.txt -c constraints-py311.txt
+python -m pip check
+python -m src.meta_learners.data --download
+python -m pytest tests/meta_learners/ -v
+python -m pytest tests/ -v
+python -m jupyterlab
+```
+
+The downloader verifies the reviewed source checksum before replacing the local
+cache. The manifest is under `references/meta_learners/` and the raw CSV remains
+ignored under `data/meta_learners/`. See the [data guide](references/meta_learners/data_README.md)
+for attribution, feature timing, usage rights, setup and recovery. The publisher
+endpoint returned HTTP 502, so the user approved the revision-pinned third-party
+mirror documented there. Its bytes could not be compared with the unavailable
+publisher download; redistribution rights remain unverified.
+
+The new package lives in `src/meta_learners/`; use its row-aligned out-of-fold
+nuisance records and independently fitted evaluation nuisances rather than fitting
+preprocessing on all observations. Test execution requires the reviewed cache. The
+fresh-kernel tests skip explicitly when it is absent; a skip is not completion
+evidence. Executed copies and timing reports go under `work/meta_learners/`.
+On 2026-12-22, offline fresh-kernel executions of the real-data notebook took
+35.51 seconds from the repository root and 37.98 seconds from the notebook
+directory, with single-threaded numerical libraries on Python 3.11.14. The test
+uses a conservative 600-second per-cell timeout; runtime and memory needs depend
+on the machine. In this run the development-selected S-learner produced effectively
+constant scores, so ranked CATE targeting and its prespecified contrasts are
+reported as unavailable; the baseline policies still have independent estimates.
+Set `WORKSHOP_RUN_FOREST=1` before starting Jupyter for the simulated causal-forest
+extension. The 500-repetition simulated score and policy-regret
+check can be reproduced with `python -m src.meta_learners.robustness --slow` and
+writes its report under `work/meta_learners/`. The existing California cache was acquired and checked
+separately using its own pinned source manifest.
